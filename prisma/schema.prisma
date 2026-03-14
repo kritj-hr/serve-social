@@ -1,0 +1,252 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Court {
+  id           String      @id @default(cuid())
+  name         String
+  image        String?
+  type         String
+  pricePerHour Int
+  status       String      @default("AVAILABLE")
+
+  bookings Booking[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Coach {
+  id           String   @id @default(cuid())
+  name         String
+  photo        String?
+  specialty    String
+  pricePerHour Int
+  active       Boolean  @default(true)
+
+  bookings Booking[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Member {
+  id    String  @id @default(cuid())
+  name  String
+  phone String @unique
+  email String @unique
+  firstName String?
+  lastName  String?
+  points    Float   @default(0)
+  passwordHash  String?
+
+  bookings Booking[]
+
+  activityRegistrations ActivityRegistration[]
+  rewardRedemptions     RewardRedemption[]
+  orders                Order[]
+  couponUsages          CouponUsage[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([phone])
+  @@index([email])
+}
+
+model Activity {
+  id                String   @id @default(cuid())
+  title             String
+  description       String
+  date              DateTime
+  time              String
+  endTime           String
+  coach             String
+  maxParticipants   Int
+  image             String?
+  active            Boolean @default(true)
+
+  registrations ActivityRegistration[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ActivityRegistration {
+  id         String   @id @default(cuid())
+  activityId String
+  memberId   String
+
+  activity Activity @relation(fields: [activityId], references: [id])
+  member   Member   @relation(fields: [memberId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([activityId, memberId])
+}
+
+model Reward {
+  id             String  @id @default(cuid())
+  name           String
+  description    String
+  image          String?
+  active         Boolean @default(true)
+  pointsRequired Int
+
+  redemptions RewardRedemption[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model RewardRedemption {
+  id       String @id @default(cuid())
+  rewardId String
+  memberId String
+  status   String @default("pending")
+
+  reward Reward @relation(fields: [rewardId], references: [id])
+  member Member @relation(fields: [memberId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([memberId])
+  @@index([status])
+}
+
+// Shop Product Model
+model Product {
+  id          String   @id @default(cuid())
+  name        String
+  description String
+  price       Int
+  stock       Int      @default(0)
+  image       String?
+  active      Boolean  @default(true)
+  category    String   @default("general")
+
+  orderItems OrderItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Shop Order Model
+model Order {
+  id          String   @id @default(cuid())
+  memberId    String
+  totalAmount Int
+  status      String   @default("pending") // pending, paid, cancelled
+
+  member     Member      @relation(fields: [memberId], references: [id])
+  orderItems OrderItem[]
+  coupons    OrderCoupon[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([memberId])
+  @@index([status])
+}
+
+// Order Item Model
+model OrderItem {
+  id        String @id @default(cuid())
+  orderId   String
+  productId String
+  quantity  Int
+  price     Int
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+// Coupon Model (Line OA style)
+model Coupon {
+  id          String    @id @default(cuid())
+  code        String    @unique
+  title       String
+  description String
+  discount    Int       // discount amount or percentage
+  discountType String    @default("fixed") // fixed, percentage
+  minOrder    Int       @default(0)
+  maxDiscount Int?
+  startDate   DateTime
+  endDate     DateTime
+  totalLimit  Int?      // total usage limit
+  perUserLimit Int     @default(1)
+  active      Boolean   @default(true)
+
+  usages CouponUsage[]
+  orders OrderCoupon[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([code])
+  @@index([active])
+}
+
+// Coupon Usage Tracking
+model CouponUsage {
+  id       String @id @default(cuid())
+  couponId String
+  memberId String
+  orderId  String?
+  usedAt   DateTime @default(now())
+
+  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  member Member @relation(fields: [memberId], references: [id])
+
+  @@unique([couponId, memberId, orderId])
+  @@index([couponId])
+  @@index([memberId])
+}
+
+// Order-Coupon Link
+model OrderCoupon {
+  id       String @id @default(cuid())
+  orderId  String
+  couponId String
+  discountApplied Int
+
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  coupon Coupon @relation(fields: [couponId], references: [id])
+
+  @@index([orderId])
+  @@index([couponId])
+}
+
+model Booking {
+  id        String        @id @default(cuid())
+  memberId  String
+  courtId   String
+  coachId   String?
+  date      DateTime
+  startTime String
+  duration  Int
+  status    String        @default("PENDING")
+  totalPrice Int
+  totalAmount Float?
+  paymentSlipUrl String?
+  paymentUploadedAt DateTime?
+
+  member Member @relation(fields: [memberId], references: [id])
+  court  Court  @relation(fields: [courtId], references: [id])
+  coach  Coach? @relation(fields: [coachId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([courtId, date])
+  @@index([coachId, date])
+}
+
